@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
 name: tokyoblue
-description: Custom Wayblue Sway image with TokyoNight Night SDDM theme, Fish shell, gh CLI, and JetBrainsMono Nerd Font
+description: Custom Wayblue Sway image with TokyoNight Night SDDM theme, Fish shell, gh CLI, wl-mirror, and JetBrainsMono Nerd Font
 base-image: ghcr.io/wayblueorg/sway
 image-version: latest
 
@@ -11,6 +11,7 @@ modules:
       packages:
         - fish
         - gh
+        - wl-mirror
 
   # Install JetBrainsMono Nerd Font system-wide (/usr/share/fonts/nerd-fonts/)
   - type: fonts
