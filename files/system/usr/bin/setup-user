@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Generic workstation provisioning script baked into the OS image (no secrets hardcoded)
+FISH_BIN="/usr/bin/fish"
+DOTFILES_REPO=""
+
+usage() {
+  echo "Usage: setup-user [--repo <git-url>]"
+  echo "  --repo    Dotfiles Git repository URL (prompts interactively if omitted)"
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --repo)
+      DOTFILES_REPO="${2:-}"
+      shift 2
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 1
+      ;;
+  esac
+done
+
+# Phase 1: Switch automatically from unverified to cosign-signed image
+BOOTED_IMAGE="$(rpm-ostree status --booted --json 2>/dev/null | grep -oE '"container-image-reference"\s*:\s*"[^"]+"' | head -n1 | cut -d'"' -f4 || true)"
+if [[ "$BOOTED_IMAGE" == ostree-unverified-registry:* ]]; then
+IMAGE_PATH="${BOOTED_IMAGE#ostree-unverified-registry:}"
+echo "==> Phase 1/2: Switching to cosign-signed image ($IMAGE_PATH)..."
+sudo rpm-ostree rebase "ostree-image-signed:docker://${IMAGE_PATH}"
+echo "==> Rebooting. Run 'setup-user' again after login to finish user setup."
+systemctl reboot
+exit 0
+fi
+
+echo "==> Phase 2/2: Bootstrapping user environment..."
+
+# 1. Interactive GitHub authentication via gh (handles SSH key setup if needed)
+if ! ssh -T -o BatchMode=yes -o StrictHostKeyChecking=accept-new git@github.com 2>&1 | grep -q "successfully authenticated"; then
+echo "==> Authenticating with GitHub via gh..."
+gh auth login --git-protocol ssh --web
+else
+echo "==> GitHub SSH authentication already working."
+fi
+
+# 2. Prompt for dotfiles repository URL if not passed via --repo
+if [[ -z "$DOTFILES_REPO" ]]; then
+read -r -p "Enter your dotfiles Git repo URL (e.g. git@github.com:user/dotfiles.git): " DOTFILES_REPO
+fi
+
+if [[ -z "$DOTFILES_REPO" ]]; then
+echo "ERROR: Dotfiles repository URL is required." >&2
+exit 1
+fi
+
+# 3. Install mise if missing
+echo "==> Ensuring mise is installed..."
+if ! command -v mise >/dev/null 2>&1; then
+curl -fsSL https://mise.run | sh
+fi
+export PATH="$HOME/.local/bin:$PATH"
+
+# 4. Bootstrap user dotfiles, services, and tools
+echo "==> Bootstrapping dotfiles, services, and tools via mise..."
+mise bootstrap --adopt "$DOTFILES_REPO" --take-remote-all --yes
+mise run flatpak:overrides || true
+
+echo "==> Running mise doctor..."
+mise doctor || echo "WARNING: mise doctor reported issues." >&2
+
+# 5. Set baked-in fish as default login shell
+if [[ -x "$FISH_BIN" && "${SHELL:-}" != "$FISH_BIN" ]]; then
+echo "==> Setting fish as default login shell..."
+sudo usermod -s "$FISH_BIN" "$USER"
+fi
+
+echo "==> Provisioning complete. Log out and log back in to start using fish."

@@ -1,43 +1,63 @@
-# BlueBuild Template &nbsp; [![bluebuild build badge](https://github.com/blue-build/template/actions/workflows/build.yml/badge.svg)](https://github.com/blue-build/template/actions/workflows/build.yml)
+# tokyoblue
 
-See the [BlueBuild docs](https://blue-build.org/how-to/setup/) for quick setup instructions for setting up your own repository based on this template.
+[![build-ublue](https://github.com/adrian-guevara/tokyoblue/actions/workflows/build.yml/badge.svg)](https://github.com/adrian-guevara/tokyoblue/actions/workflows/build.yml)
 
-After setup, it is recommended you update this README to describe your custom image.
+A custom [Wayblue](https://github.com/wayblueorg/wayblue) Sway image built with [BlueBuild](https://blue-build.org/), designed around a strict separation of concerns:
+
+- **Immutable OS layer (`/usr`)**: Managed here via BlueBuild (system packages, fonts, SDDM theme, and provisioning script).
+- **User environment (`$HOME`)**: Managed separately via [mise](https://mise.jdx.dev/) (dotfiles, CLI tools, and Flatpak overrides).
+
+## What's Included
+
+Built on top of `ghcr.io/wayblueorg/sway:latest`:
+
+- **System Packages**: `fish` and `gh` (GitHub CLI) baked directly into the image — zero local `rpm-ostree` layering required.
+- **System-Wide Font**: `JetBrainsMono Nerd Font` installed in `/usr/share/fonts/nerd-fonts/` (available to both the desktop session and SDDM).
+- **TokyoNight Night SDDM Theme**: Minimalist pure Qt6 QML greeter (`/usr/share/sddm/themes/tokyonight-night`) with sharp `2px` borders, vector SVG wallpaper, and zero external QML dependencies, enabled via `/usr/lib/sddm/sddm.conf.d/99-tokyonight.conf`.
+- **Interactive Provisioning (`/usr/bin/setup-user`)**: A generic, secret-free setup script baked into the image to transition to the signed image and bootstrap a user's `mise` dotfiles.
 
 ## Installation
 
-> [!WARNING]  
-> [This is an experimental feature](https://www.fedoraproject.org/wiki/Changes/OstreeNativeContainerStable), try at your own discretion.
+### 1. Rebase to the unverified image
 
-To rebase an existing atomic Fedora installation to the latest build:
+From an existing Fedora Atomic / Wayblue installation:
 
-- First rebase to the unsigned image, to get the proper signing keys and policies installed:
-  ```
-  bootc switch ghcr.io/blue-build/template:latest
-  ```
-- Reboot to complete the rebase:
-  ```
-  systemctl reboot
-  ```
-- Then rebase to the signed image, like so:
-  ```
-  bootc switch --enforce-container-sigpolicy ghcr.io/blue-build/template:latest
-  ```
-- Reboot again to complete the installation
-  ```
-  systemctl reboot
-  ```
+```bash
+sudo rpm-ostree rebase ostree-unverified-registry:ghcr.io/adrian-guevara/tokyoblue:latest
+systemctl reboot
+```
 
-The `latest` tag will automatically point to the latest build. That build will still always use the Fedora version specified in `recipe.yml`, so you won't get accidentally updated to the next major version.
+### 2. Switch to the signed image
 
-## ISO
+After rebooting into `tokyoblue`, run:
 
-If build on Fedora Atomic, you can generate an offline ISO with the instructions available [here](https://blue-build.org/how-to/generate-iso/#_top). These ISOs cannot unfortunately be distributed on GitHub for free due to large sizes, so for public projects something else has to be used for hosting.
+```bash
+setup-user
+```
+
+This detects the unverified image, rebases to the Cosign-signed image (`ostree-image-signed:docker://ghcr.io/adrian-guevara/tokyoblue:latest`), and reboots.
+
+### 3. Bootstrap user dotfiles
+
+After the second reboot, run `setup-user` again:
+
+```bash
+setup-user
+# Or pass your dotfiles repository directly:
+setup-user --repo git@github.com:<user>/dotfiles.git
+```
+
+The script will:
+1. Authenticate interactively with GitHub via `gh auth login --git-protocol ssh --web` (if SSH auth is not already configured).
+2. Install `mise` and run `mise bootstrap --adopt` against your dotfiles repository.
+3. Apply user Flatpak overrides (`mise run flatpak:overrides`, if defined).
+4. Set `/usr/bin/fish` as the default login shell.
 
 ## Verification
 
-These images are signed with [Sigstore](https://www.sigstore.dev/)'s [cosign](https://github.com/sigstore/cosign). You can verify the signature by downloading the `cosign.pub` file from this repo and running the following command:
+This image is signed with [Sigstore Cosign](https://docs.sigstore.dev/). You can verify the signature against the public key in this repository:
 
 ```bash
-cosign verify --key cosign.pub ghcr.io/blue-build/template
+cosign verify --key https://raw.githubusercontent.com/adrian-guevara/tokyoblue/main/cosign.pub \
+  ghcr.io/adrian-guevara/tokyoblue:latest
 ```
