@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
 name: tokyoblue
-description: Custom Wayblue Sway image with TokyoNight Night SDDM theme, Fish shell, gh CLI, wl-mirror, and JetBrainsMono Nerd Font
+description: Custom Wayblue Sway image with TokyoNight Night SDDM theme, Fish shell, gh CLI, qutebrowser, wl-mirror, and JetBrainsMono Nerd Font
 base-image: ghcr.io/wayblueorg/sway
 image-version: latest
 
@@ -12,6 +12,17 @@ modules:
         - fish
         - gh
         - wl-mirror
+        - qutebrowser
+        - python3-pip
+        - python3-pygments
+        - python3-tldextract
+        - python3-pyperclip
+        - mpv
+
+  # Install Brave's Rust-based adblock engine into /usr for ostree compatibility
+  - type: script
+    snippets:
+      - "pip3 install --no-cache-dir --prefix=/usr adblock"
 
   # Install JetBrainsMono Nerd Font system-wide (/usr/share/fonts/nerd-fonts/)
   - type: fonts
